@@ -200,20 +200,28 @@ function loadLevel(level) {
       { id: 2, x: width * 0.5, y: height * 0.75, size: 40, polarity: -1 },
     ];
   } else {
+    // Level 2: Split lava-tube lanes with central basalt divider & two target apertures
     collimator.tilt = 0;
     collimator.focus = 0.5;
     basaltCrusts = [
-      { id: 1, x: width * 0.36, y: height * 0.38, w: 110, h: 34, heat: 0, integrity: 100 },
-      { id: 2, x: width * 0.58, y: height * 0.56, w: 124, h: 38, heat: 0, integrity: 100 },
-      { id: 3, x: width * 0.78, y: height * 0.36, w: 100, h: 32, heat: 0, integrity: 100 },
+      // Central divider splitting upper & lower lanes
+      { id: 1, x: width * 0.52, y: height * 0.5, w: Math.max(150, width * 0.24), h: 42, heat: 0, integrity: 100 },
+      // Upper lane baffle
+      { id: 2, x: width * 0.34, y: height * 0.28, w: 96, h: 30, heat: 0, integrity: 100 },
+      // Lower lane baffle
+      { id: 3, x: width * 0.72, y: height * 0.72, w: 96, h: 30, heat: 0, integrity: 100 },
+      // Outer upper guard slab
+      { id: 4, x: width * 0.76, y: height * 0.26, w: 86, h: 28, heat: 0, integrity: 100 },
     ];
     targetApertures = [
-      { id: 1, y: height * 0.34, gap: 44, charge: 0, glow: 0 },
-      { id: 2, y: height * 0.64, gap: 44, charge: 0, glow: 0 },
+      { id: 1, y: height * 0.3, gap: 44, charge: 0, glow: 0 },
+      { id: 2, y: height * 0.7, gap: 44, charge: 0, glow: 0 },
     ];
     polarityBlocks = [
-      { id: 1, x: width * 0.45, y: height * 0.27, size: 42, polarity: 1 },
-      { id: 2, x: width * 0.66, y: height * 0.72, size: 42, polarity: -1 },
+      { id: 1, x: width * 0.42, y: height * 0.24, size: 40, polarity: 1 },
+      { id: 2, x: width * 0.42, y: height * 0.76, size: 40, polarity: -1 },
+      { id: 3, x: width * 0.66, y: height * 0.32, size: 40, polarity: -1 },
+      { id: 4, x: width * 0.66, y: height * 0.68, size: 40, polarity: 1 },
     ];
   }
 }
