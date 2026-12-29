@@ -3,13 +3,17 @@ const ctx = canvas.getContext("2d");
 const startBtn = document.getElementById("start-btn");
 const statusEl = document.getElementById("status-value");
 const scoreEl = document.getElementById("score-value");
+const timeEl = document.getElementById("time-value");
 const energyEl = document.getElementById("energy-value");
 const energyBarEl = document.getElementById("energy-bar");
 const energyUsageEl = document.getElementById("energy-usage");
+const alignmentEl = document.getElementById("alignment-value");
+const targetsEl = document.getElementById("targets-value");
 
 let width = 0;
 let height = 0;
 let time = 0;
+let elapsedTime = 0;
 let gameStarted = false;
 let score = 0;
 
@@ -1126,6 +1130,16 @@ function drawParallelRays(dt) {
     score += raysReachedTarget * 10 * dt;
     if (scoreEl) scoreEl.textContent = String(Math.floor(score));
   }
+
+  // Update HUD: beam alignment angle & target completion status
+  if (alignmentEl) {
+    const deg = (collimator.tilt * 180) / Math.PI;
+    alignmentEl.textContent = `${deg >= 0 ? "+" : ""}${deg.toFixed(1)}°`;
+  }
+  if (targetsEl) {
+    const completed = targetApertures.filter((ap) => ap.charge >= 100).length;
+    targetsEl.textContent = `${completed} / ${targetApertures.length}`;
+  }
 }
 
 function drawPolarityBlocks() {
@@ -1230,6 +1244,13 @@ function animate(timestamp) {
   const dt = lastTimestamp ? Math.min(0.05, (timestamp - lastTimestamp) / 1000) : 0.016;
   lastTimestamp = timestamp;
   time += dt;
+
+  if (gameStarted) {
+    elapsedTime += dt;
+    if (timeEl) {
+      timeEl.textContent = `${Math.floor(elapsedTime)}s`;
+    }
+  }
 
   drawBackdrop();
   drawLavaTubes();
@@ -1371,6 +1392,14 @@ canvas.addEventListener(
 if (startBtn) {
   startBtn.addEventListener("click", () => {
     gameStarted = true;
+    elapsedTime = 0;
+    score = 0;
+    if (scoreEl) scoreEl.textContent = "0";
+    if (timeEl) timeEl.textContent = "0s";
+    targetApertures.forEach((ap) => {
+      ap.charge = 0;
+      ap.glow = 0;
+    });
     resetPlayer();
     if (statusEl) statusEl.textContent = "Active";
     startBtn.textContent = "Restart";
