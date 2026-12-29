@@ -329,19 +329,37 @@ function updatePlayer(dt) {
     collimator.tilt = Math.min(maxTilt, collimator.tilt + dt * 0.85);
   }
 
-  // Operate collimator beam (Space or Left Mouse Button)
+  // Operate collimator beam (Space or Left Mouse Button) with level-based resource restrictions
   const wantsFire = keys.fire || mouse.down;
-  const moveUsage = speed > 18 ? (speed / player.maxSpeed) * 4 : 0;
-  let drainRate = moveUsage;
+  const moveUsage = speed > 18 ? (speed / player.maxSpeed) * (currentLevel === 2 ? 6.5 : 4) : 0;
+  const baseDrain = currentLevel === 2 ? 30 : collimator.energyDrainRate;
+  const baseRegen = currentLevel === 2 ? 11 : collimator.energyRegenRate;
+
+  // Count active stable bridges in Level 2 for subtle upkeep drain
+  let bridgeUpkeep = 0;
+  if (currentLevel === 2) {
+    const maxBridgeDist = Math.max(260, Math.min(width, height) * 0.72);
+    for (let i = 0; i < polarityBlocks.length; i++) {
+      for (let j = i + 1; j < polarityBlocks.length; j++) {
+        const a = polarityBlocks[i];
+        const b = polarityBlocks[j];
+        if (a.polarity !== b.polarity && Math.hypot(b.x - a.x, b.y - a.y) <= maxBridgeDist) {
+          bridgeUpkeep += 1.2;
+        }
+      }
+    }
+  }
+
+  let drainRate = moveUsage + bridgeUpkeep;
   if (wantsFire && player.energy > 1) {
     collimator.firing = true;
-    drainRate += collimator.energyDrainRate * (0.7 + collimator.focus * 0.6);
+    drainRate += baseDrain * (0.7 + collimator.focus * 0.6);
     player.energy = Math.max(0, player.energy - drainRate * dt);
   } else {
     collimator.firing = false;
     player.energy = Math.max(
       0,
-      Math.min(100, player.energy + (collimator.energyRegenRate - moveUsage) * dt)
+      Math.min(100, player.energy + (baseRegen - moveUsage - bridgeUpkeep) * dt)
     );
   }
 
@@ -354,10 +372,8 @@ function updatePlayer(dt) {
     energyBarEl.classList.toggle("low", pct < 25);
   }
   if (energyUsageEl) {
-    const netRate = wantsFire && player.energy > 1
-      ? `-${drainRate.toFixed(1)} /s`
-      : `+${Math.max(0, collimator.energyRegenRate - moveUsage).toFixed(1)} /s`;
-    energyUsageEl.textContent = netRate;
+    const net = wantsFire && player.energy > 1 ? -drainRate : baseRegen - moveUsage - bridgeUpkeep;
+    energyUsageEl.textContent = `${net >= 0 ? "+" : ""}${net.toFixed(1)} /s`;
   }
 
   // Left & right canvas boundary collision
