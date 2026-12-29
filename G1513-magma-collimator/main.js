@@ -1068,6 +1068,60 @@ function drawPolarityBlocks() {
   }
 }
 
+function drawStableBridges() {
+  for (let i = 0; i < polarityBlocks.length; i++) {
+    for (let j = i + 1; j < polarityBlocks.length; j++) {
+      const a = polarityBlocks[i];
+      const b = polarityBlocks[j];
+      if (a.polarity === b.polarity) continue; // Only opposite polarities connect
+
+      const pulse = 0.78 + Math.sin(time * 5 + i + j) * 0.22;
+      const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+      if (a.polarity > 0) {
+        grad.addColorStop(0, `rgba(255, 148, 42, ${0.85 * pulse})`);
+        grad.addColorStop(0.5, `rgba(255, 240, 180, ${0.95 * pulse})`);
+        grad.addColorStop(1, `rgba(56, 198, 255, ${0.85 * pulse})`);
+      } else {
+        grad.addColorStop(0, `rgba(56, 198, 255, ${0.85 * pulse})`);
+        grad.addColorStop(0.5, `rgba(255, 240, 180, ${0.95 * pulse})`);
+        grad.addColorStop(1, `rgba(255, 148, 42, ${0.85 * pulse})`);
+      }
+
+      ctx.save();
+      ctx.lineCap = "round";
+
+      // Outer stable bridge aura
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 10;
+      ctx.globalAlpha = 0.28;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+
+      // Solid energy bridge beam
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+
+      // Animated stabilization ticks along bridge
+      ctx.strokeStyle = "rgba(255, 255, 235, 0.8)";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([8, 12]);
+      ctx.lineDashOffset = -time * 55;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+}
+
 let lastTimestamp = 0;
 
 function animate(timestamp) {
@@ -1087,6 +1141,7 @@ function animate(timestamp) {
   drawCollimatorAssembly();
   updateBasaltCrusts(dt);
   drawBasaltCrusts();
+  drawStableBridges();
   drawPolarityBlocks();
   updatePlayer(dt);
   drawCollimatorBeam();
