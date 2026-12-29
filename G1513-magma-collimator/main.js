@@ -66,6 +66,7 @@ let embers = [];
 let basaltCrusts = [];
 let beamParticles = [];
 let targetApertures = [];
+let polarityBlocks = [];
 let draggedCrust = null;
 let hoveredCrust = null;
 
@@ -198,6 +199,12 @@ function buildEnvironment() {
   // Target apertures on the right side of the cavern
   targetApertures = [
     { y: height * 0.5, gap: 46, hitCount: 0, glow: 0 },
+  ];
+
+  // Positive (+) and negative (-) polarity blocks
+  polarityBlocks = [
+    { id: 1, x: width * 0.45, y: height * 0.27, size: 42, polarity: 1 },
+    { id: 2, x: width * 0.66, y: height * 0.72, size: 42, polarity: -1 },
   ];
 }
 
@@ -816,6 +823,17 @@ function updateBeamParticles(dt) {
       }
     }
 
+    // Apply subtle deflection from nearby polarity blocks
+    for (const block of polarityBlocks) {
+      const dx = p.x - block.x;
+      const dy = p.y - block.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 110 && dist > 1) {
+        const force = (1 - dist / 110) * 260 * block.polarity;
+        p.vy += force * dt;
+      }
+    }
+
     if (p.life <= 0 || p.x > width + 20 || p.y < 0 || p.y > height) {
       beamParticles.splice(i, 1);
     }
@@ -1008,6 +1026,48 @@ function drawParallelRays(dt) {
   }
 }
 
+function drawPolarityBlocks() {
+  for (const block of polarityBlocks) {
+    const isPos = block.polarity > 0;
+    const half = block.size / 2;
+
+    ctx.save();
+    ctx.translate(block.x, block.y);
+
+    // Subtle polarity field ring
+    ctx.beginPath();
+    ctx.arc(0, 0, block.size * 1.15, 0, Math.PI * 2);
+    ctx.strokeStyle = isPos
+      ? "rgba(255, 130, 32, 0.22)"
+      : "rgba(64, 196, 255, 0.22)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Block body
+    ctx.fillStyle = isPos ? "#2e120b" : "#0b1f2e";
+    ctx.strokeStyle = isPos ? "#ff8826" : "#38c6ff";
+    ctx.lineWidth = 2.2;
+    ctx.shadowColor = isPos ? "rgba(255, 120, 24, 0.55)" : "rgba(56, 198, 255, 0.55)";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.roundRect(-half, -half, block.size, block.size, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Polarity glyph (+ or -)
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = isPos ? "#ffd27a" : "#b3ecff";
+    ctx.font = "700 22px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(isPos ? "+" : "−", 0, 1);
+
+    ctx.restore();
+  }
+}
+
 let lastTimestamp = 0;
 
 function animate(timestamp) {
@@ -1027,6 +1087,7 @@ function animate(timestamp) {
   drawCollimatorAssembly();
   updateBasaltCrusts(dt);
   drawBasaltCrusts();
+  drawPolarityBlocks();
   updatePlayer(dt);
   drawCollimatorBeam();
   drawPlayer();
@@ -1098,11 +1159,31 @@ canvas.addEventListener("mouseleave", () => {
   hoveredCrust = null;
 });
 
+function findPolarityBlock(x, y) {
+  for (const block of polarityBlocks) {
+    const half = block.size / 2;
+    if (
+      x >= block.x - half &&
+      x <= block.x + half &&
+      y >= block.y - half &&
+      y <= block.y + half
+    ) {
+      return block;
+    }
+  }
+  return null;
+}
+
 canvas.addEventListener("mousedown", (e) => {
   if (e.button === 0) {
     const rect = canvas.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
+    const polarityTarget = findPolarityBlock(mx, my);
+    if (polarityTarget) {
+      polarityTarget.polarity *= -1;
+      return;
+    }
     const target = findCrustControlPoint(mx, my);
     if (target) {
       draggedCrust = target;
