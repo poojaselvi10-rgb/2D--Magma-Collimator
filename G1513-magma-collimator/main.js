@@ -811,13 +811,15 @@ function drawBasaltWalls() {
 
 function drawGlowingVents() {
   for (const vent of vents) {
-    const cycle = (time + vent.phase) % vent.cycleDuration;
+    const speedMult = currentLevel === 2 ? 1.35 : 1;
+    const cycle = (time * speedMult + vent.phase) % vent.cycleDuration;
     const warningStart = vent.cycleDuration * 0.55;
     const eruptStart = vent.cycleDuration * 0.72;
+    const maxPlume = currentLevel === 2 ? height * 0.68 : height * 0.52;
 
     if (cycle >= eruptStart) {
       vent.state = "erupting";
-      vent.plumeHeight = Math.min(height * 0.52, vent.plumeHeight + 360 * 0.016);
+      vent.plumeHeight = Math.min(maxPlume, vent.plumeHeight + 360 * 0.016);
     } else if (cycle >= warningStart) {
       vent.state = "warning";
       vent.plumeHeight = Math.max(0, vent.plumeHeight - 280 * 0.016);
@@ -1098,6 +1100,24 @@ function drawParallelRays(dt) {
           ) {
             maxDist = d;
             crust.heat = Math.min(1, crust.heat + 0.04 * dt);
+            break;
+          }
+        }
+      }
+
+      // Clip against erupting basalt vent plumes (dynamic pathway challenge)
+      for (const vent of vents) {
+        if (vent.plumeHeight < 12) continue;
+        const plumeHalfW = vent.radius * 0.55;
+        for (let d = 0; d < maxDist; d += 14) {
+          const px = exitX + dirX * d;
+          const py = exitY + dirY * d;
+          if (
+            Math.abs(px - vent.x) < plumeHalfW &&
+            py > vent.y - vent.plumeHeight &&
+            py < vent.y
+          ) {
+            maxDist = d;
             break;
           }
         }
