@@ -4,6 +4,8 @@ const startBtn = document.getElementById("start-btn");
 const statusEl = document.getElementById("status-value");
 const scoreEl = document.getElementById("score-value");
 const energyEl = document.getElementById("energy-value");
+const energyBarEl = document.getElementById("energy-bar");
+const energyUsageEl = document.getElementById("energy-usage");
 
 let width = 0;
 let height = 0;
@@ -312,17 +314,33 @@ function updatePlayer(dt) {
 
   // Operate collimator beam (Space or Left Mouse Button)
   const wantsFire = keys.fire || mouse.down;
+  const moveUsage = speed > 18 ? (speed / player.maxSpeed) * 4 : 0;
+  let drainRate = moveUsage;
   if (wantsFire && player.energy > 1) {
     collimator.firing = true;
-    const drain = collimator.energyDrainRate * (0.7 + collimator.focus * 0.6);
-    player.energy = Math.max(0, player.energy - drain * dt);
+    drainRate += collimator.energyDrainRate * (0.7 + collimator.focus * 0.6);
+    player.energy = Math.max(0, player.energy - drainRate * dt);
   } else {
     collimator.firing = false;
-    player.energy = Math.min(100, player.energy + collimator.energyRegenRate * dt);
+    player.energy = Math.max(
+      0,
+      Math.min(100, player.energy + (collimator.energyRegenRate - moveUsage) * dt)
+    );
   }
 
+  const pct = Math.round(player.energy);
   if (energyEl) {
-    energyEl.textContent = `${Math.round(player.energy)}%`;
+    energyEl.textContent = `${pct}%`;
+  }
+  if (energyBarEl) {
+    energyBarEl.style.width = `${pct}%`;
+    energyBarEl.classList.toggle("low", pct < 25);
+  }
+  if (energyUsageEl) {
+    const netRate = wantsFire && player.energy > 1
+      ? `-${drainRate.toFixed(1)} /s`
+      : `+${Math.max(0, collimator.energyRegenRate - moveUsage).toFixed(1)} /s`;
+    energyUsageEl.textContent = netRate;
   }
 
   // Left & right canvas boundary collision
