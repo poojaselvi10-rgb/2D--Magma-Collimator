@@ -59,6 +59,7 @@ let vents = [];
 let lavaTubes = [];
 let embers = [];
 let basaltCrusts = [];
+let beamParticles = [];
 let draggedCrust = null;
 let hoveredCrust = null;
 
@@ -757,6 +758,109 @@ function drawEmbers(dt) {
   }
 }
 
+function updateBeamParticles(dt) {
+  const originX = 76;
+  const originY = height * 0.5;
+  const spread = (1 - collimator.focus) * 0.36; // narrows as focus increases
+
+  const spawnCount = 3;
+  for (let i = 0; i < spawnCount; i++) {
+    const angle = (Math.random() - 0.5) * spread * 2;
+    const speed = 260 + collimator.focus * 180 + Math.random() * 60;
+    beamParticles.push({
+      x: originX,
+      y: originY + (Math.random() - 0.5) * (6 + (1 - collimator.focus) * 14),
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 1,
+      size: 2.2 + Math.random() * 2.2,
+    });
+  }
+
+  for (let i = beamParticles.length - 1; i >= 0; i--) {
+    const p = beamParticles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt * 0.55;
+
+    for (const crust of basaltCrusts) {
+      if (
+        p.x > crust.x - crust.w / 2 &&
+        p.x < crust.x + crust.w / 2 &&
+        p.y > crust.y - crust.h / 2 &&
+        p.y < crust.y + crust.h / 2
+      ) {
+        p.life = 0;
+        crust.heat = Math.min(1, crust.heat + 0.015);
+        break;
+      }
+    }
+
+    if (p.life <= 0 || p.x > width + 20 || p.y < 0 || p.y > height) {
+      beamParticles.splice(i, 1);
+    }
+  }
+}
+
+function drawCollimatorAssembly() {
+  const cx = 46;
+  const cy = height * 0.5;
+  const gap = 8 + (1 - collimator.focus) * 26;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  ctx.fillStyle = "#1c1212";
+  ctx.strokeStyle = "#6e2218";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(-36, -64, 52, 128, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  const corePulse = 0.8 + Math.sin(time * 8) * 0.2;
+  const coreGrad = ctx.createRadialGradient(-8, 0, 4, -8, 0, 32);
+  coreGrad.addColorStop(0, `rgba(255, 240, 150, ${0.95 * corePulse})`);
+  coreGrad.addColorStop(0.5, `rgba(255, 108, 24, ${0.7 * corePulse})`);
+  coreGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = coreGrad;
+  ctx.beginPath();
+  ctx.arc(-8, 0, 32, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#2b1c1b";
+  ctx.strokeStyle = "#ff8528";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(10, -gap - 24);
+  ctx.lineTo(36, -gap - 6);
+  ctx.lineTo(36, -gap);
+  ctx.lineTo(10, -gap - 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(10, gap + 24);
+  ctx.lineTo(36, gap + 6);
+  ctx.lineTo(36, gap);
+  ctx.lineTo(10, gap + 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawBeamParticles() {
+  for (const p of beamParticles) {
+    ctx.fillStyle = `rgba(255, ${Math.round(130 + p.life * 110)}, ${Math.round(40 + p.life * 80)}, ${Math.max(0, p.life * 0.85)})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 let lastTimestamp = 0;
 
 function animate(timestamp) {
@@ -770,6 +874,9 @@ function animate(timestamp) {
   drawGlowingVents();
   drawRocks();
   drawEmbers(dt);
+  updateBeamParticles(dt);
+  drawBeamParticles();
+  drawCollimatorAssembly();
   updateBasaltCrusts(dt);
   drawBasaltCrusts();
   updatePlayer(dt);
