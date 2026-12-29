@@ -58,6 +58,9 @@ let rocks = [];
 let vents = [];
 let lavaTubes = [];
 let embers = [];
+let basaltCrusts = [];
+let draggedCrust = null;
+let hoveredCrust = null;
 
 function seededRandom(seed) {
   let s = seed % 2147483647;
@@ -153,6 +156,37 @@ function buildEnvironment() {
       phase: rand() * Math.PI * 2,
     });
   }
+
+  // Basalt-crust structures with interactive control points
+  basaltCrusts = [
+    {
+      id: 1,
+      x: width * 0.36,
+      y: height * 0.38,
+      w: 110,
+      h: 34,
+      heat: 0,
+      integrity: 100,
+    },
+    {
+      id: 2,
+      x: width * 0.58,
+      y: height * 0.56,
+      w: 124,
+      h: 38,
+      heat: 0,
+      integrity: 100,
+    },
+    {
+      id: 3,
+      x: width * 0.78,
+      y: height * 0.36,
+      w: 100,
+      h: 32,
+      heat: 0,
+      integrity: 100,
+    },
+  ];
 }
 
 function resizeCanvas() {
@@ -306,6 +340,129 @@ function updatePlayer(dt) {
       }
       player.colliding = true;
     }
+  }
+
+  // Basalt-crust collision (axis-aligned box vs circle)
+  for (const crust of basaltCrusts) {
+    const halfW = crust.w / 2;
+    const halfH = crust.h / 2;
+    const closestX = Math.max(crust.x - halfW, Math.min(player.x, crust.x + halfW));
+    const closestY = Math.max(crust.y - halfH, Math.min(player.y, crust.y + halfH));
+    const dx = player.x - closestX;
+    const dy = player.y - closestY;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist > 0 && dist < player.radius) {
+      const nx = dx / dist;
+      const ny = dy / dist;
+      player.x = closestX + nx * player.radius;
+      player.y = closestY + ny * player.radius;
+      const dot = player.vx * nx + player.vy * ny;
+      if (dot < 0) {
+        player.vx -= 1.3 * dot * nx;
+        player.vy -= 1.3 * dot * ny;
+      }
+      player.colliding = true;
+    }
+  }
+}
+
+function updateBasaltCrusts(dt) {
+  const beamStartX = player.x + Math.cos(player.angle) * (player.radius + 6);
+  const beamStartY = player.y + Math.sin(player.angle) * (player.radius + 6);
+  const beamLen = collimator.beamLength * (0.75 + collimator.focus * 0.45);
+  const beamDirX = Math.cos(player.angle);
+  const beamDirY = Math.sin(player.angle);
+
+  for (const crust of basaltCrusts) {
+    let hit = false;
+    if (collimator.firing) {
+      const toX = crust.x - beamStartX;
+      const toY = crust.y - beamStartY;
+      const proj = toX * beamDirX + toY * beamDirY;
+      if (proj > 0 && proj < beamLen) {
+        const perp = Math.abs(toX * -beamDirY + toY * beamDirX);
+        const hitRadius = Math.max(crust.w, crust.h) * 0.48 + (24 - collimator.focus * 14);
+        if (perp < hitRadius) {
+          hit = true;
+        }
+      }
+    }
+
+    if (hit) {
+      const heatRate = 0.7 + collimator.focus * 0.9;
+      crust.heat = Math.min(1, crust.heat + heatRate * dt);
+    } else {
+      crust.heat = Math.max(0, crust.heat - 0.35 * dt);
+    }
+  }
+}
+
+function drawBasaltCrusts() {
+  for (const crust of basaltCrusts) {
+    const hw = crust.w / 2;
+    const hh = crust.h / 2;
+    const isHovered = hoveredCrust === crust || draggedCrust === crust;
+
+    ctx.save();
+    ctx.translate(crust.x, crust.y);
+
+    // Ambient lava glow when heated or hovered
+    if (crust.heat > 0.02 || isHovered) {
+      ctx.shadowColor = `rgba(255, 110, 24, ${0.4 + crust.heat * 0.6})`;
+      ctx.shadowBlur = 12 + crust.heat * 18;
+    }
+
+    // Layered basalt slab body
+    ctx.beginPath();
+    ctx.moveTo(-hw + 8, -hh);
+    ctx.lineTo(hw - 10, -hh + 3);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(hw - 8, hh);
+    ctx.lineTo(-hw + 12, hh - 2);
+    ctx.lineTo(-hw, 2);
+    ctx.closePath();
+
+    const slabGrad = ctx.createLinearGradient(0, -hh, 0, hh);
+    slabGrad.addColorStop(0, "#2a1b1a");
+    slabGrad.addColorStop(0.5, "#190f0f");
+    slabGrad.addColorStop(1, "#0d0707");
+    ctx.fillStyle = slabGrad;
+    ctx.fill();
+
+    ctx.strokeStyle =
+      crust.heat > 0.1
+        ? `rgba(255, ${Math.round(110 + crust.heat * 110)}, 40, ${0.6 + crust.heat * 0.4})`
+        : isHovered
+        ? "#ffae34"
+        : "rgba(217, 70, 32, 0.55)";
+    ctx.lineWidth = isHovered ? 2.5 : 1.8;
+    ctx.stroke();
+
+    // Glowing magma fissure across the crust when heated
+    if (crust.heat > 0.05) {
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = `rgba(255, 180, 60, ${crust.heat * 0.9})`;
+      ctx.lineWidth = 1.5 + crust.heat * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.6, -2);
+      ctx.lineTo(-hw * 0.15, 5);
+      ctx.lineTo(hw * 0.2, -4);
+      ctx.lineTo(hw * 0.55, 3);
+      ctx.stroke();
+    }
+
+    // Interactive control point handle at center
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    ctx.arc(0, 0, isHovered ? 8 : 6.5, 0, Math.PI * 2);
+    ctx.fillStyle = isHovered ? "#ffae34" : "#2e120e";
+    ctx.fill();
+    ctx.strokeStyle = isHovered ? "#fff2b8" : "#ff6a1a";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.restore();
   }
 }
 
@@ -613,6 +770,8 @@ function animate(timestamp) {
   drawGlowingVents();
   drawRocks();
   drawEmbers(dt);
+  updateBasaltCrusts(dt);
+  drawBasaltCrusts();
   updatePlayer(dt);
   drawCollimatorBeam();
   drawPlayer();
@@ -648,27 +807,57 @@ window.addEventListener("keydown", (e) => handleKey(e, true));
 window.addEventListener("keyup", (e) => handleKey(e, false));
 window.addEventListener("resize", resizeCanvas);
 
+function findCrustControlPoint(x, y) {
+  for (const crust of basaltCrusts) {
+    if (Math.hypot(x - crust.x, y - crust.y) <= 14) {
+      return crust;
+    }
+  }
+  return null;
+}
+
 canvas.addEventListener("mousemove", (e) => {
   const rect = canvas.getBoundingClientRect();
   mouse.x = e.clientX - rect.left;
   mouse.y = e.clientY - rect.top;
   mouse.active = true;
+
+  if (draggedCrust) {
+    draggedCrust.x = Math.max(draggedCrust.w / 2, Math.min(width - draggedCrust.w / 2, mouse.x));
+    draggedCrust.y = Math.max(height * 0.16, Math.min(height * 0.84, mouse.y));
+    canvas.style.cursor = "grabbing";
+  } else {
+    hoveredCrust = findCrustControlPoint(mouse.x, mouse.y);
+    canvas.style.cursor = hoveredCrust ? "grab" : "crosshair";
+  }
 });
 
 canvas.addEventListener("mouseleave", () => {
   mouse.active = false;
   mouse.down = false;
+  draggedCrust = null;
+  hoveredCrust = null;
 });
 
 canvas.addEventListener("mousedown", (e) => {
   if (e.button === 0) {
-    mouse.down = true;
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const target = findCrustControlPoint(mx, my);
+    if (target) {
+      draggedCrust = target;
+      canvas.style.cursor = "grabbing";
+    } else {
+      mouse.down = true;
+    }
   }
 });
 
 window.addEventListener("mouseup", (e) => {
   if (e.button === 0) {
     mouse.down = false;
+    draggedCrust = null;
   }
 });
 
