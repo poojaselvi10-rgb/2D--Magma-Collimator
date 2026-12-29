@@ -827,7 +827,7 @@ function drawBasaltWalls() {
 
 function drawGlowingVents() {
   for (const vent of vents) {
-    const speedMult = currentLevel === 2 ? 1.35 : 1;
+    const speedMult = currentLevel === 2 ? 1.6 : 1;
     const cycle = (time * speedMult + vent.phase) % vent.cycleDuration;
     const warningStart = vent.cycleDuration * 0.55;
     const eruptStart = vent.cycleDuration * 0.72;
@@ -1358,7 +1358,12 @@ function animate(timestamp) {
   if (gameStarted) {
     elapsedTime += dt;
     if (timeEl) {
-      timeEl.textContent = `${Math.floor(elapsedTime)}s`;
+      if (currentLevel === 2) {
+        const remaining = Math.max(0, 60 - Math.floor(elapsedTime));
+        timeEl.textContent = `${remaining}s`;
+      } else {
+        timeEl.textContent = `${Math.floor(elapsedTime)}s`;
+      }
     }
   }
 
@@ -1384,7 +1389,26 @@ function animate(timestamp) {
   const allCharged =
     targetApertures.length > 0 && targetApertures.every((ap) => ap.charge >= 100);
 
-  if (gameStarted && allCharged) {
+  if (gameStarted && currentLevel === 2 && elapsedTime >= 60 && !allCharged) {
+    ctx.save();
+    ctx.fillStyle = "rgba(18, 6, 6, 0.88)";
+    ctx.strokeStyle = "#ff4028";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(width * 0.5 - 155, height * 0.5 - 40, 310, 80, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#ff8566";
+    ctx.font = "700 20px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Time Up!", width * 0.5, height * 0.5 - 8);
+    ctx.fillStyle = "#c9a796";
+    ctx.font = "500 13px system-ui, sans-serif";
+    ctx.fillText("Click Restart to try Level 2 again", width * 0.5, height * 0.5 + 16);
+    ctx.restore();
+    if (statusEl) statusEl.textContent = "Time Up";
+  } else if (gameStarted && allCharged) {
     if (!levelRewardGiven) {
       levelRewardGiven = true;
       score += 250;
