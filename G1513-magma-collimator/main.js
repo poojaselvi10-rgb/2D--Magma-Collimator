@@ -147,7 +147,7 @@ function buildEnvironment() {
     rocks.push({ x, y, vertices });
   }
 
-  // Glowing volcanic vents
+  // Glowing cycling basalt vents
   vents = [];
   const ventCount = Math.max(4, Math.floor(width / 220));
   for (let i = 0; i < ventCount; i++) {
@@ -155,7 +155,10 @@ function buildEnvironment() {
       x: (i + 0.5) * (width / ventCount) + (rand() - 0.5) * 70,
       y: height * (0.83 + rand() * 0.08),
       radius: 26 + rand() * 22,
-      phase: rand() * Math.PI * 2,
+      phase: rand() * 6,
+      cycleDuration: 4.5 + rand() * 2.5,
+      state: "idle", // "idle" | "warning" | "erupting"
+      plumeHeight: 0,
     });
   }
 
@@ -796,7 +799,61 @@ function drawBasaltWalls() {
 
 function drawGlowingVents() {
   for (const vent of vents) {
-    const pulse = 0.72 + Math.sin(time * 2.8 + vent.phase) * 0.28;
+    const cycle = (time + vent.phase) % vent.cycleDuration;
+    const warningStart = vent.cycleDuration * 0.55;
+    const eruptStart = vent.cycleDuration * 0.72;
+
+    if (cycle >= eruptStart) {
+      vent.state = "erupting";
+      vent.plumeHeight = Math.min(height * 0.52, vent.plumeHeight + 360 * 0.016);
+    } else if (cycle >= warningStart) {
+      vent.state = "warning";
+      vent.plumeHeight = Math.max(0, vent.plumeHeight - 280 * 0.016);
+    } else {
+      vent.state = "idle";
+      vent.plumeHeight = Math.max(0, vent.plumeHeight - 280 * 0.016);
+    }
+
+    const pulse =
+      vent.state === "warning"
+        ? 0.6 + Math.sin(time * 22 + vent.phase) * 0.4
+        : 0.72 + Math.sin(time * 2.8 + vent.phase) * 0.28;
+
+    // Erupting molten plume hazard
+    if (vent.plumeHeight > 4) {
+      const plumeW = vent.radius * 0.72;
+      const plumeGrad = ctx.createLinearGradient(
+        vent.x,
+        vent.y,
+        vent.x,
+        vent.y - vent.plumeHeight
+      );
+      plumeGrad.addColorStop(0, "rgba(255, 232, 130, 0.85)");
+      plumeGrad.addColorStop(0.45, "rgba(255, 96, 20, 0.62)");
+      plumeGrad.addColorStop(1, "rgba(217, 38, 28, 0)");
+
+      ctx.fillStyle = plumeGrad;
+      ctx.beginPath();
+      ctx.moveTo(vent.x - plumeW, vent.y);
+      ctx.lineTo(vent.x - plumeW * 0.45, vent.y - vent.plumeHeight);
+      ctx.lineTo(vent.x + plumeW * 0.45, vent.y - vent.plumeHeight);
+      ctx.lineTo(vent.x + plumeW, vent.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Player hazard collision with erupting vent plume
+      if (
+        gameStarted &&
+        Math.abs(player.x - vent.x) < plumeW * 0.65 + player.radius &&
+        player.y + player.radius > vent.y - vent.plumeHeight &&
+        player.y - player.radius < vent.y
+      ) {
+        player.vy -= 520 * 0.016;
+        player.energy = Math.max(0, player.energy - 16 * 0.016);
+        player.colliding = true;
+      }
+    }
+
     const glow = ctx.createRadialGradient(
       vent.x,
       vent.y,
@@ -820,8 +877,11 @@ function drawGlowingVents() {
     ctx.beginPath();
     ctx.ellipse(vent.x, vent.y + 4, vent.radius * 0.55, 7, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = `rgba(255, 150, 48, ${0.8 * pulse})`;
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle =
+      vent.state === "erupting"
+        ? "#fff2a8"
+        : `rgba(255, 150, 48, ${0.8 * pulse})`;
+    ctx.lineWidth = vent.state === "warning" ? 2.4 : 1.5;
     ctx.stroke();
   }
 }
