@@ -9,6 +9,55 @@ const energyBarEl = document.getElementById("energy-bar");
 const energyUsageEl = document.getElementById("energy-usage");
 const alignmentEl = document.getElementById("alignment-value");
 const targetsEl = document.getElementById("targets-value");
+const overlayEl = document.getElementById("game-overlay");
+const overlayTitleEl = document.getElementById("overlay-title");
+const overlayMessageEl = document.getElementById("overlay-message");
+const overlayRestartBtn = document.getElementById("overlay-restart-btn");
+const overlayMenuBtn = document.getElementById("overlay-menu-btn");
+
+let gameEnded = false;
+
+function showOverlay(title, message) {
+  gameEnded = true;
+  if (overlayTitleEl) overlayTitleEl.textContent = title;
+  if (overlayMessageEl) overlayMessageEl.textContent = message;
+  if (overlayEl) overlayEl.classList.remove("hidden");
+}
+
+function hideOverlay() {
+  gameEnded = false;
+  if (overlayEl) overlayEl.classList.add("hidden");
+}
+
+function restartGame() {
+  initAudio();
+  playTone(440, 0.18, "sawtooth", 0.04);
+  hideOverlay();
+  gameStarted = true;
+  currentLevel = 1;
+  elapsedTime = 0;
+  score = 0;
+  if (scoreEl) scoreEl.textContent = "0";
+  if (timeEl) timeEl.textContent = "0s";
+  loadLevel(currentLevel);
+  resetPlayer();
+  if (statusEl) statusEl.textContent = "Active";
+  if (startBtn) startBtn.textContent = "Restart";
+}
+
+function returnToMainMenu() {
+  hideOverlay();
+  gameStarted = false;
+  currentLevel = 1;
+  elapsedTime = 0;
+  score = 0;
+  if (scoreEl) scoreEl.textContent = "0";
+  if (timeEl) timeEl.textContent = "0s";
+  loadLevel(currentLevel);
+  resetPlayer();
+  if (statusEl) statusEl.textContent = "Ready";
+  if (startBtn) startBtn.textContent = "Start Game";
+}
 
 let width = 0;
 let height = 0;
@@ -1441,26 +1490,11 @@ function animate(timestamp) {
   const allCharged =
     targetApertures.length > 0 && targetApertures.every((ap) => ap.charge >= 100);
 
-  if (gameStarted && currentLevel === 2 && elapsedTime >= 60 && !allCharged) {
-    ctx.save();
-    ctx.fillStyle = "rgba(18, 6, 6, 0.88)";
-    ctx.strokeStyle = "#ff4028";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(width * 0.5 - 155, height * 0.5 - 40, 310, 80, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = "#ff8566";
-    ctx.font = "700 20px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("Time Up!", width * 0.5, height * 0.5 - 8);
-    ctx.fillStyle = "#c9a796";
-    ctx.font = "500 13px system-ui, sans-serif";
-    ctx.fillText("Click Restart to try Level 2 again", width * 0.5, height * 0.5 + 16);
-    ctx.restore();
-    if (statusEl) statusEl.textContent = "Time Up";
-  } else if (gameStarted && allCharged) {
+  if (gameStarted && !gameEnded && currentLevel === 2 && elapsedTime >= 60 && !allCharged) {
+    playTone(180, 0.35, "sawtooth", 0.06);
+    if (statusEl) statusEl.textContent = "Game Over";
+    showOverlay("Game Over", `Time expired on Level 2. Final Score: ${Math.floor(score)}`);
+  } else if (gameStarted && !gameEnded && allCharged) {
     if (!levelRewardGiven) {
       levelRewardGiven = true;
       score += 250;
@@ -1472,38 +1506,41 @@ function animate(timestamp) {
         energyBarEl.classList.remove("low");
       }
       if (statusEl) statusEl.textContent = `L${currentLevel} Clear!`;
+      playTone(660, 0.25, "triangle", 0.07);
     }
 
-    levelCompleteTimer += dt;
-    ctx.save();
-    ctx.fillStyle = "rgba(18, 9, 8, 0.86)";
-    ctx.strokeStyle = "#ffae34";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(width * 0.5 - 165, height * 0.5 - 46, 330, 92, 10);
-    ctx.fill();
-    ctx.stroke();
+    if (currentLevel === 2) {
+      if (statusEl) statusEl.textContent = "Victory!";
+      showOverlay("Victory!", `All target apertures aligned! Final Score: ${Math.floor(score)}`);
+    } else {
+      levelCompleteTimer += dt;
+      ctx.save();
+      ctx.fillStyle = "rgba(18, 9, 8, 0.86)";
+      ctx.strokeStyle = "#ffae34";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(width * 0.5 - 165, height * 0.5 - 46, 330, 92, 10);
+      ctx.fill();
+      ctx.stroke();
 
-    ctx.fillStyle = "#fff2a8";
-    ctx.font = "700 20px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(`Level ${currentLevel} Complete!`, width * 0.5, height * 0.5 - 12);
-    ctx.fillStyle = "#ffae34";
-    ctx.font = "600 13px system-ui, sans-serif";
-    ctx.fillText("+250 Alignment Bonus • Energy Restored", width * 0.5, height * 0.5 + 10);
-    ctx.fillStyle = "#c9a796";
-    ctx.font = "500 12px system-ui, sans-serif";
-    ctx.fillText(
-      currentLevel === 1 ? "Advancing to Level 2..." : "All targets aligned!",
-      width * 0.5,
-      height * 0.5 + 30
-    );
-    ctx.restore();
+      ctx.fillStyle = "#fff2a8";
+      ctx.font = "700 20px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`Level ${currentLevel} Complete!`, width * 0.5, height * 0.5 - 12);
+      ctx.fillStyle = "#ffae34";
+      ctx.font = "600 13px system-ui, sans-serif";
+      ctx.fillText("+250 Alignment Bonus • Energy Restored", width * 0.5, height * 0.5 + 10);
+      ctx.fillStyle = "#c9a796";
+      ctx.font = "500 12px system-ui, sans-serif";
+      ctx.fillText("Advancing to Level 2...", width * 0.5, height * 0.5 + 30);
+      ctx.restore();
 
-    if (currentLevel === 1 && levelCompleteTimer >= 1.8) {
-      currentLevel = 2;
-      loadLevel(currentLevel);
-      if (statusEl) statusEl.textContent = "Level 2";
+      if (levelCompleteTimer >= 1.8) {
+        currentLevel = 2;
+        elapsedTime = 0;
+        loadLevel(currentLevel);
+        if (statusEl) statusEl.textContent = "Level 2";
+      }
     }
   } else if (currentLevel === 1) {
     const ap = targetApertures[0];
@@ -1672,22 +1709,13 @@ canvas.addEventListener(
 );
 
 if (startBtn) {
-  startBtn.addEventListener("click", () => {
-    initAudio();
-    playTone(440, 0.18, "sawtooth", 0.04);
-    gameStarted = true;
-    elapsedTime = 0;
-    score = 0;
-    if (scoreEl) scoreEl.textContent = "0";
-    if (timeEl) timeEl.textContent = "0s";
-    targetApertures.forEach((ap) => {
-      ap.charge = 0;
-      ap.glow = 0;
-    });
-    resetPlayer();
-    if (statusEl) statusEl.textContent = "Active";
-    startBtn.textContent = "Restart";
-  });
+  startBtn.addEventListener("click", restartGame);
+}
+if (overlayRestartBtn) {
+  overlayRestartBtn.addEventListener("click", restartGame);
+}
+if (overlayMenuBtn) {
+  overlayMenuBtn.addEventListener("click", returnToMainMenu);
 }
 
 resizeCanvas();

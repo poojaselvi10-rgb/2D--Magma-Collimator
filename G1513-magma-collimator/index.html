@@ -16,6 +16,16 @@
     <main class="game-main">
       <section class="canvas-wrapper" aria-label="Game Arena">
         <canvas id="canvas"></canvas>
+        <div id="game-overlay" class="game-overlay hidden" role="dialog" aria-modal="true">
+          <div class="overlay-card">
+            <h2 id="overlay-title">Victory!</h2>
+            <p id="overlay-message">All target apertures aligned.</p>
+            <div class="overlay-actions">
+              <button id="overlay-restart-btn" type="button">Restart</button>
+              <button id="overlay-menu-btn" type="button" class="secondary-btn">Main Menu</button>
+            </div>
+          </div>
+        </div>
       </section>
 
       <aside id="info-panel" class="info-panel" aria-label="Game Information">
