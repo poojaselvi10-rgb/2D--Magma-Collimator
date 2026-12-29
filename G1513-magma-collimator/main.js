@@ -18,6 +18,7 @@ let gameStarted = false;
 let score = 0;
 let currentLevel = 1;
 let levelCompleteTimer = 0;
+let levelRewardGiven = false;
 
 // Input state
 const keys = {
@@ -182,6 +183,7 @@ function buildEnvironment() {
 
 function loadLevel(level) {
   levelCompleteTimer = 0;
+  levelRewardGiven = false;
   if (level === 1) {
     // Start slightly tilted so players learn to align the collimator
     collimator.tilt = -0.22;
@@ -1333,26 +1335,42 @@ function animate(timestamp) {
     targetApertures.length > 0 && targetApertures.every((ap) => ap.charge >= 100);
 
   if (gameStarted && allCharged) {
+    if (!levelRewardGiven) {
+      levelRewardGiven = true;
+      score += 250;
+      player.energy = 100;
+      if (scoreEl) scoreEl.textContent = String(Math.floor(score));
+      if (energyEl) energyEl.textContent = "100%";
+      if (energyBarEl) {
+        energyBarEl.style.width = "100%";
+        energyBarEl.classList.remove("low");
+      }
+      if (statusEl) statusEl.textContent = `L${currentLevel} Clear!`;
+    }
+
     levelCompleteTimer += dt;
     ctx.save();
-    ctx.fillStyle = "rgba(18, 9, 8, 0.82)";
+    ctx.fillStyle = "rgba(18, 9, 8, 0.86)";
     ctx.strokeStyle = "#ffae34";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(width * 0.5 - 150, height * 0.5 - 36, 300, 72, 10);
+    ctx.roundRect(width * 0.5 - 165, height * 0.5 - 46, 330, 92, 10);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = "#fff2a8";
     ctx.font = "700 20px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(`Level ${currentLevel} Complete!`, width * 0.5, height * 0.5 - 4);
+    ctx.fillText(`Level ${currentLevel} Complete!`, width * 0.5, height * 0.5 - 12);
     ctx.fillStyle = "#ffae34";
-    ctx.font = "500 13px system-ui, sans-serif";
+    ctx.font = "600 13px system-ui, sans-serif";
+    ctx.fillText("+250 Alignment Bonus • Energy Restored", width * 0.5, height * 0.5 + 10);
+    ctx.fillStyle = "#c9a796";
+    ctx.font = "500 12px system-ui, sans-serif";
     ctx.fillText(
       currentLevel === 1 ? "Advancing to Level 2..." : "All targets aligned!",
       width * 0.5,
-      height * 0.5 + 18
+      height * 0.5 + 30
     );
     ctx.restore();
 
