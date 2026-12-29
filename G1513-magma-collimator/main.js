@@ -1058,7 +1058,7 @@ function updateBeamParticles(dt) {
   const originY = height * 0.5;
   const spread = (1 - collimator.focus) * 0.36; // narrows as focus increases
 
-  const spawnCount = 3;
+  const spawnCount = beamParticles.length < 180 ? 3 : 0;
   for (let i = 0; i < spawnCount; i++) {
     const angle = (Math.random() - 0.5) * spread * 2;
     const speed = 260 + collimator.focus * 180 + Math.random() * 60;
