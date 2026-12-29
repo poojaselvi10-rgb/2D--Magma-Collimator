@@ -2,12 +2,14 @@ const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
 const startBtn = document.getElementById("start-btn");
 const statusEl = document.getElementById("status-value");
+const scoreEl = document.getElementById("score-value");
 const energyEl = document.getElementById("energy-value");
 
 let width = 0;
 let height = 0;
 let time = 0;
 let gameStarted = false;
+let score = 0;
 
 // Input state
 const keys = {
@@ -60,6 +62,7 @@ let lavaTubes = [];
 let embers = [];
 let basaltCrusts = [];
 let beamParticles = [];
+let targetApertures = [];
 let draggedCrust = null;
 let hoveredCrust = null;
 
@@ -187,6 +190,11 @@ function buildEnvironment() {
       heat: 0,
       integrity: 100,
     },
+  ];
+
+  // Target apertures on the right side of the cavern
+  targetApertures = [
+    { y: height * 0.5, gap: 46, hitCount: 0, glow: 0 },
   ];
 }
 
@@ -861,6 +869,109 @@ function drawBeamParticles() {
   }
 }
 
+function drawParallelRays(dt) {
+  const originX = 16;
+  const collimatorX = 82;
+  const targetX = width - 44;
+  const centerY = height * 0.5;
+  const gap = 8 + (1 - collimator.focus) * 26;
+  const rayOffsets = [-32, -24, -16, -8, 0, 8, 16, 24, 32];
+
+  // Reset target glow
+  for (const ap of targetApertures) {
+    ap.glow = Math.max(0, ap.glow - dt * 2.5);
+  }
+
+  let raysReachedTarget = 0;
+
+  ctx.save();
+  for (const offset of rayOffsets) {
+    const ry = centerY + offset;
+    const passesCollimator = Math.abs(offset) <= gap;
+    let endX = passesCollimator ? targetX : collimatorX;
+
+    if (passesCollimator) {
+      // Stop ray at the first basalt crust blocking it
+      for (const crust of basaltCrusts) {
+        if (ry > crust.y - crust.h / 2 && ry < crust.y + crust.h / 2) {
+          const leftEdge = crust.x - crust.w / 2;
+          if (leftEdge > collimatorX && leftEdge < endX) {
+            endX = leftEdge;
+            crust.heat = Math.min(1, crust.heat + 0.04 * dt);
+          }
+        }
+      }
+
+      // Check if ray reaches a target aperture
+      if (endX === targetX) {
+        for (const ap of targetApertures) {
+          if (Math.abs(ry - ap.y) <= ap.gap / 2) {
+            raysReachedTarget += 1;
+            ap.glow = 1;
+            endX = width;
+          }
+        }
+      }
+    }
+
+    // Draw ray line
+    const grad = ctx.createLinearGradient(originX, ry, endX, ry);
+    grad.addColorStop(0, "rgba(255, 220, 120, 0.3)");
+    grad.addColorStop(0.5, passesCollimator ? "rgba(255, 130, 36, 0.72)" : "rgba(217, 45, 22, 0.35)");
+    grad.addColorStop(1, "rgba(255, 240, 160, 0.85)");
+
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = passesCollimator ? 2 : 1.3;
+    ctx.setLineDash(passesCollimator ? [10, 6] : [4, 6]);
+    ctx.lineDashOffset = -time * 120;
+    ctx.beginPath();
+    ctx.moveTo(originX, ry);
+    ctx.lineTo(endX, ry);
+    ctx.stroke();
+
+    // Small spark where blocked
+    if (endX < width) {
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#ffae34";
+      ctx.beginPath();
+      ctx.arc(endX, ry, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // Draw target apertures on right edge
+  for (const ap of targetApertures) {
+    ctx.save();
+    ctx.fillStyle = "#190f10";
+    ctx.strokeStyle = ap.glow > 0.1 ? "#ffae34" : "#6e2218";
+    ctx.lineWidth = 2;
+
+    // Upper & lower aperture walls
+    ctx.fillRect(targetX, ap.y - ap.gap / 2 - 42, 14, 42);
+    ctx.strokeRect(targetX, ap.y - ap.gap / 2 - 42, 14, 42);
+    ctx.fillRect(targetX, ap.y + ap.gap / 2, 14, 42);
+    ctx.strokeRect(targetX, ap.y + ap.gap / 2, 14, 42);
+
+    // Glow inside aperture when rays hit
+    if (ap.glow > 0.05) {
+      const g = ctx.createRadialGradient(targetX + 7, ap.y, 2, targetX + 7, ap.y, ap.gap);
+      g.addColorStop(0, `rgba(255, 230, 120, ${0.7 * ap.glow})`);
+      g.addColorStop(1, "rgba(255, 90, 20, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(targetX + 7, ap.y, ap.gap, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  if (gameStarted && raysReachedTarget > 0) {
+    score += raysReachedTarget * 10 * dt;
+    if (scoreEl) scoreEl.textContent = String(Math.floor(score));
+  }
+}
+
 let lastTimestamp = 0;
 
 function animate(timestamp) {
@@ -876,6 +987,7 @@ function animate(timestamp) {
   drawEmbers(dt);
   updateBeamParticles(dt);
   drawBeamParticles();
+  drawParallelRays(dt);
   drawCollimatorAssembly();
   updateBasaltCrusts(dt);
   drawBasaltCrusts();
