@@ -198,7 +198,8 @@ function buildEnvironment() {
 
   // Target apertures on the right side of the cavern
   targetApertures = [
-    { y: height * 0.5, gap: 46, hitCount: 0, glow: 0 },
+    { id: 1, y: height * 0.34, gap: 44, charge: 0, glow: 0 },
+    { id: 2, y: height * 0.64, gap: 44, charge: 0, glow: 0 },
   ];
 
   // Positive (+) and negative (-) polarity blocks
@@ -911,7 +912,8 @@ function drawParallelRays(dt) {
   const gap = 8 + (1 - collimator.focus) * 26;
   const rayOffsets = [-32, -24, -16, -8, 0, 8, 16, 24, 32];
 
-  // Reset target glow
+  // Reset target glow and track hits per aperture
+  const apHits = targetApertures.map(() => 0);
   for (const ap of targetApertures) {
     ap.glow = Math.max(0, ap.glow - dt * 2.5);
   }
@@ -957,9 +959,11 @@ function drawParallelRays(dt) {
 
       // Check if ray reaches a target aperture
       if (maxDist >= distToTarget - 2) {
-        for (const ap of targetApertures) {
+        for (let ai = 0; ai < targetApertures.length; ai++) {
+          const ap = targetApertures[ai];
           if (Math.abs(endY - ap.y) <= ap.gap / 2) {
             raysReachedTarget += 1;
+            apHits[ai] += 1;
             ap.glow = 1;
             endX = width;
             endY = exitY + dirY * ((width - exitX) / (dirX || 0.001));
@@ -994,29 +998,52 @@ function drawParallelRays(dt) {
   }
   ctx.restore();
 
-  // Draw target apertures on right edge
-  for (const ap of targetApertures) {
+  // Draw target apertures on right edge with charge indicators
+  for (let ai = 0; ai < targetApertures.length; ai++) {
+    const ap = targetApertures[ai];
+    if (apHits[ai] > 0) {
+      ap.charge = Math.min(100, ap.charge + apHits[ai] * 14 * dt);
+    } else {
+      ap.charge = Math.max(0, ap.charge - 10 * dt);
+    }
+
+    const charged = ap.charge >= 100;
     ctx.save();
     ctx.fillStyle = "#190f10";
-    ctx.strokeStyle = ap.glow > 0.1 ? "#ffae34" : "#6e2218";
+    ctx.strokeStyle = charged ? "#fff2a8" : ap.glow > 0.1 ? "#ffae34" : "#6e2218";
     ctx.lineWidth = 2;
 
     // Upper & lower aperture walls
-    ctx.fillRect(targetX, ap.y - ap.gap / 2 - 42, 14, 42);
-    ctx.strokeRect(targetX, ap.y - ap.gap / 2 - 42, 14, 42);
-    ctx.fillRect(targetX, ap.y + ap.gap / 2, 14, 42);
-    ctx.strokeRect(targetX, ap.y + ap.gap / 2, 14, 42);
+    ctx.fillRect(targetX, ap.y - ap.gap / 2 - 36, 14, 36);
+    ctx.strokeRect(targetX, ap.y - ap.gap / 2 - 36, 14, 36);
+    ctx.fillRect(targetX, ap.y + ap.gap / 2, 14, 36);
+    ctx.strokeRect(targetX, ap.y + ap.gap / 2, 14, 36);
 
-    // Glow inside aperture when rays hit
-    if (ap.glow > 0.05) {
+    // Glow inside aperture when rays hit or charged
+    if (ap.glow > 0.05 || charged) {
+      const intensity = charged ? 0.9 : ap.glow * 0.7;
       const g = ctx.createRadialGradient(targetX + 7, ap.y, 2, targetX + 7, ap.y, ap.gap);
-      g.addColorStop(0, `rgba(255, 230, 120, ${0.7 * ap.glow})`);
+      g.addColorStop(0, `rgba(255, 230, 120, ${intensity})`);
       g.addColorStop(1, "rgba(255, 90, 20, 0)");
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(targetX + 7, ap.y, ap.gap, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Vertical charge bar beside aperture
+    const barH = ap.gap;
+    const barX = targetX + 20;
+    const barY = ap.y - barH / 2;
+    ctx.fillStyle = "#12090a";
+    ctx.fillRect(barX, barY, 8, barH);
+    const fillH = (ap.charge / 100) * barH;
+    ctx.fillStyle = charged ? "#fff2a8" : "#ff8528";
+    ctx.fillRect(barX, barY + (barH - fillH), 8, fillH);
+    ctx.strokeStyle = "rgba(255, 174, 52, 0.5)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(barX, barY, 8, barH);
+
     ctx.restore();
   }
 
