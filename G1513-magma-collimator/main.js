@@ -20,6 +20,8 @@ const keys = {
   fire: false,
   focusNarrow: false,
   focusWide: false,
+  tiltUp: false,
+  tiltDown: false,
 };
 
 const mouse = {
@@ -33,6 +35,7 @@ const mouse = {
 const collimator = {
   firing: false,
   focus: 0.5, // 0 = wide beam, 1 = tightly focused beam
+  tilt: 0, // radians: rotates main collimator assembly & parallel rays
   beamLength: 420,
   energyDrainRate: 24,
   energyRegenRate: 18,
@@ -288,6 +291,15 @@ function updatePlayer(dt) {
   }
   if (keys.focusWide) {
     collimator.focus = Math.max(0, collimator.focus - dt * 0.9);
+  }
+
+  // Adjust main collimator alignment tilt with Z / X keys
+  const maxTilt = 0.45;
+  if (keys.tiltUp) {
+    collimator.tilt = Math.max(-maxTilt, collimator.tilt - dt * 0.85);
+  }
+  if (keys.tiltDown) {
+    collimator.tilt = Math.min(maxTilt, collimator.tilt + dt * 0.85);
   }
 
   // Operate collimator beam (Space or Left Mouse Button)
@@ -817,6 +829,7 @@ function drawCollimatorAssembly() {
 
   ctx.save();
   ctx.translate(cx, cy);
+  ctx.rotate(collimator.tilt);
 
   ctx.fillStyle = "#1c1212";
   ctx.strokeStyle = "#6e2218";
@@ -870,10 +883,13 @@ function drawBeamParticles() {
 }
 
 function drawParallelRays(dt) {
-  const originX = 16;
-  const collimatorX = 82;
+  const cx = 46;
+  const cy = height * 0.5;
   const targetX = width - 44;
-  const centerY = height * 0.5;
+  const dirX = Math.cos(collimator.tilt);
+  const dirY = Math.sin(collimator.tilt);
+  const perpX = -dirY;
+  const perpY = dirX;
   const gap = 8 + (1 - collimator.focus) * 26;
   const rayOffsets = [-32, -24, -16, -8, 0, 8, 16, 24, 32];
 
@@ -886,36 +902,56 @@ function drawParallelRays(dt) {
 
   ctx.save();
   for (const offset of rayOffsets) {
-    const ry = centerY + offset;
     const passesCollimator = Math.abs(offset) <= gap;
-    let endX = passesCollimator ? targetX : collimatorX;
+    const startX = cx + perpX * offset - dirX * 26;
+    const startY = cy + perpY * offset - dirY * 26;
+    const exitX = cx + perpX * offset + dirX * 36;
+    const exitY = cy + perpY * offset + dirY * 36;
+
+    let endX = exitX;
+    let endY = exitY;
 
     if (passesCollimator) {
-      // Stop ray at the first basalt crust blocking it
+      const distToTarget = (targetX - exitX) / (dirX || 0.001);
+      let maxDist = Math.max(0, distToTarget);
+
+      // Clip against basalt crusts along ray direction
       for (const crust of basaltCrusts) {
-        if (ry > crust.y - crust.h / 2 && ry < crust.y + crust.h / 2) {
-          const leftEdge = crust.x - crust.w / 2;
-          if (leftEdge > collimatorX && leftEdge < endX) {
-            endX = leftEdge;
+        const stepSize = 14;
+        for (let d = 0; d < maxDist; d += stepSize) {
+          const px = exitX + dirX * d;
+          const py = exitY + dirY * d;
+          if (
+            px > crust.x - crust.w / 2 &&
+            px < crust.x + crust.w / 2 &&
+            py > crust.y - crust.h / 2 &&
+            py < crust.y + crust.h / 2
+          ) {
+            maxDist = d;
             crust.heat = Math.min(1, crust.heat + 0.04 * dt);
+            break;
           }
         }
       }
 
+      endX = exitX + dirX * maxDist;
+      endY = exitY + dirY * maxDist;
+
       // Check if ray reaches a target aperture
-      if (endX === targetX) {
+      if (maxDist >= distToTarget - 2) {
         for (const ap of targetApertures) {
-          if (Math.abs(ry - ap.y) <= ap.gap / 2) {
+          if (Math.abs(endY - ap.y) <= ap.gap / 2) {
             raysReachedTarget += 1;
             ap.glow = 1;
             endX = width;
+            endY = exitY + dirY * ((width - exitX) / (dirX || 0.001));
           }
         }
       }
     }
 
     // Draw ray line
-    const grad = ctx.createLinearGradient(originX, ry, endX, ry);
+    const grad = ctx.createLinearGradient(startX, startY, endX, endY);
     grad.addColorStop(0, "rgba(255, 220, 120, 0.3)");
     grad.addColorStop(0.5, passesCollimator ? "rgba(255, 130, 36, 0.72)" : "rgba(217, 45, 22, 0.35)");
     grad.addColorStop(1, "rgba(255, 240, 160, 0.85)");
@@ -925,16 +961,16 @@ function drawParallelRays(dt) {
     ctx.setLineDash(passesCollimator ? [10, 6] : [4, 6]);
     ctx.lineDashOffset = -time * 120;
     ctx.beginPath();
-    ctx.moveTo(originX, ry);
-    ctx.lineTo(endX, ry);
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(endX, endY);
     ctx.stroke();
 
     // Small spark where blocked
-    if (endX < width) {
+    if (endX < width - 2) {
       ctx.setLineDash([]);
       ctx.fillStyle = "#ffae34";
       ctx.beginPath();
-      ctx.arc(endX, ry, 2.6, 0, Math.PI * 2);
+      ctx.arc(endX, endY, 2.6, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -1019,6 +1055,10 @@ function handleKey(e, isDown) {
     keys.focusNarrow = isDown;
   } else if (code === "KeyQ") {
     keys.focusWide = isDown;
+  } else if (code === "KeyZ" || code === "BracketLeft") {
+    keys.tiltUp = isDown;
+  } else if (code === "KeyX" || code === "BracketRight") {
+    keys.tiltDown = isDown;
   }
 }
 
