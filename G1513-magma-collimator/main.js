@@ -394,6 +394,63 @@ function updatePlayer(dt) {
       player.colliding = true;
     }
   }
+
+  // Polarity block collision (box vs circle)
+  for (const block of polarityBlocks) {
+    const half = block.size / 2;
+    const closestX = Math.max(block.x - half, Math.min(player.x, block.x + half));
+    const closestY = Math.max(block.y - half, Math.min(player.y, block.y + half));
+    const dx = player.x - closestX;
+    const dy = player.y - closestY;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist > 0 && dist < player.radius) {
+      const nx = dx / dist;
+      const ny = dy / dist;
+      player.x = closestX + nx * player.radius;
+      player.y = closestY + ny * player.radius;
+      const dot = player.vx * nx + player.vy * ny;
+      if (dot < 0) {
+        player.vx -= 1.35 * dot * nx;
+        player.vy -= 1.35 * dot * ny;
+      }
+      player.colliding = true;
+    }
+  }
+
+  // Stable bridge collision (segment vs circle for opposite-polarity pairs)
+  const bridgeHalfThickness = 5;
+  for (let i = 0; i < polarityBlocks.length; i++) {
+    for (let j = i + 1; j < polarityBlocks.length; j++) {
+      const a = polarityBlocks[i];
+      const b = polarityBlocks[j];
+      if (a.polarity === b.polarity) continue;
+
+      const abx = b.x - a.x;
+      const aby = b.y - a.y;
+      const abLenSq = abx * abx + aby * aby || 1;
+      const t = Math.max(0, Math.min(1, ((player.x - a.x) * abx + (player.y - a.y) * aby) / abLenSq));
+      const closestX = a.x + abx * t;
+      const closestY = a.y + aby * t;
+      const dx = player.x - closestX;
+      const dy = player.y - closestY;
+      const dist = Math.hypot(dx, dy);
+      const minDist = player.radius + bridgeHalfThickness;
+
+      if (dist > 0 && dist < minDist) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        player.x = closestX + nx * minDist;
+        player.y = closestY + ny * minDist;
+        const dot = player.vx * nx + player.vy * ny;
+        if (dot < 0) {
+          player.vx -= 1.25 * dot * nx;
+          player.vy -= 1.25 * dot * ny;
+        }
+        player.colliding = true;
+      }
+    }
+  }
 }
 
 function updateBasaltCrusts(dt) {
