@@ -2,6 +2,7 @@ const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
 const startBtn = document.getElementById("start-btn");
 const statusEl = document.getElementById("status-value");
+const energyEl = document.getElementById("energy-value");
 
 let width = 0;
 let height = 0;
@@ -14,6 +15,25 @@ const keys = {
   down: false,
   left: false,
   right: false,
+  fire: false,
+  focusNarrow: false,
+  focusWide: false,
+};
+
+const mouse = {
+  x: 0,
+  y: 0,
+  active: false,
+  down: false,
+};
+
+// Collimator mechanism state
+const collimator = {
+  firing: false,
+  focus: 0.5, // 0 = wide beam, 1 = tightly focused beam
+  beamLength: 420,
+  energyDrainRate: 24,
+  energyRegenRate: 18,
 };
 
 // Player character
@@ -157,7 +177,11 @@ function resetPlayer() {
   player.vx = 0;
   player.vy = 0;
   player.angle = 0;
+  player.energy = 100;
   player.colliding = false;
+  collimator.firing = false;
+  collimator.focus = 0.5;
+  if (energyEl) energyEl.textContent = "100%";
 }
 
 function sampleWallY(profile, x) {
@@ -208,9 +232,34 @@ function updatePlayer(dt) {
   player.x += player.vx * dt;
   player.y += player.vy * dt;
 
-  // Smooth facing angle toward velocity
-  if (speed > 8) {
+  // Aim toward mouse cursor when active, otherwise follow velocity
+  if (mouse.active) {
+    player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+  } else if (speed > 8) {
     player.angle = Math.atan2(player.vy, player.vx);
+  }
+
+  // Adjust collimator focus with Q / E keys
+  if (keys.focusNarrow) {
+    collimator.focus = Math.min(1, collimator.focus + dt * 0.9);
+  }
+  if (keys.focusWide) {
+    collimator.focus = Math.max(0, collimator.focus - dt * 0.9);
+  }
+
+  // Operate collimator beam (Space or Left Mouse Button)
+  const wantsFire = keys.fire || mouse.down;
+  if (wantsFire && player.energy > 1) {
+    collimator.firing = true;
+    const drain = collimator.energyDrainRate * (0.7 + collimator.focus * 0.6);
+    player.energy = Math.max(0, player.energy - drain * dt);
+  } else {
+    collimator.firing = false;
+    player.energy = Math.min(100, player.energy + collimator.energyRegenRate * dt);
+  }
+
+  if (energyEl) {
+    energyEl.textContent = `${Math.round(player.energy)}%`;
   }
 
   // Left & right canvas boundary collision
@@ -323,7 +372,67 @@ function drawPlayer() {
   ctx.lineWidth = 2;
   ctx.stroke();
 
+  // Collimator aperture lens ring at nose
+  const spreadAngle = 0.42 - collimator.focus * 0.28;
+  ctx.beginPath();
+  ctx.arc(player.radius + 4, 0, 10, -spreadAngle, spreadAngle);
+  ctx.strokeStyle = collimator.firing ? "#fff2a8" : "rgba(255, 174, 52, 0.7)";
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+
   ctx.restore();
+}
+
+function drawCollimatorBeam() {
+  if (!collimator.firing) return;
+
+  const startX = player.x + Math.cos(player.angle) * (player.radius + 6);
+  const startY = player.y + Math.sin(player.angle) * (player.radius + 6);
+  const length = collimator.beamLength * (0.75 + collimator.focus * 0.45);
+  const halfWidthEnd = 28 - collimator.focus * 20; // wide vs narrow beam
+  const endX = startX + Math.cos(player.angle) * length;
+  const endY = startY + Math.sin(player.angle) * length;
+
+  ctx.save();
+  ctx.translate(startX, startY);
+  ctx.rotate(player.angle);
+
+  const flicker = 0.88 + Math.sin(time * 48) * 0.12;
+  const beamGrad = ctx.createLinearGradient(0, 0, length, 0);
+  beamGrad.addColorStop(0, `rgba(255, 240, 160, ${0.9 * flicker})`);
+  beamGrad.addColorStop(0.35, `rgba(255, 128, 30, ${0.65 * flicker})`);
+  beamGrad.addColorStop(1, "rgba(217, 38, 28, 0)");
+
+  // Outer focused cone
+  ctx.fillStyle = beamGrad;
+  ctx.beginPath();
+  ctx.moveTo(0, -4);
+  ctx.lineTo(length, -halfWidthEnd);
+  ctx.lineTo(length, halfWidthEnd);
+  ctx.lineTo(0, 4);
+  ctx.closePath();
+  ctx.fill();
+
+  // Inner hot plasma core
+  ctx.strokeStyle = `rgba(255, 248, 210, ${0.85 * flicker})`;
+  ctx.lineWidth = 2 + collimator.focus * 2.5;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(length * 0.85, 0);
+  ctx.stroke();
+
+  ctx.restore();
+
+  // Subtle reticle at end of aim
+  if (mouse.active) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(255, 210, 100, 0.45)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(endX, endY, 6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 function drawBackdrop() {
@@ -505,6 +614,7 @@ function animate(timestamp) {
   drawRocks();
   drawEmbers(dt);
   updatePlayer(dt);
+  drawCollimatorBeam();
   drawPlayer();
 
   requestAnimationFrame(animate);
@@ -524,12 +634,53 @@ function handleKey(e, isDown) {
   } else if (code === "ArrowRight" || code === "KeyD") {
     keys.right = isDown;
     e.preventDefault();
+  } else if (code === "Space") {
+    keys.fire = isDown;
+    e.preventDefault();
+  } else if (code === "KeyE") {
+    keys.focusNarrow = isDown;
+  } else if (code === "KeyQ") {
+    keys.focusWide = isDown;
   }
 }
 
 window.addEventListener("keydown", (e) => handleKey(e, true));
 window.addEventListener("keyup", (e) => handleKey(e, false));
 window.addEventListener("resize", resizeCanvas);
+
+canvas.addEventListener("mousemove", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+  mouse.active = true;
+});
+
+canvas.addEventListener("mouseleave", () => {
+  mouse.active = false;
+  mouse.down = false;
+});
+
+canvas.addEventListener("mousedown", (e) => {
+  if (e.button === 0) {
+    mouse.down = true;
+  }
+});
+
+window.addEventListener("mouseup", (e) => {
+  if (e.button === 0) {
+    mouse.down = false;
+  }
+});
+
+canvas.addEventListener(
+  "wheel",
+  (e) => {
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 0.08 : -0.08;
+    collimator.focus = Math.max(0, Math.min(1, collimator.focus + delta));
+  },
+  { passive: false }
+);
 
 if (startBtn) {
   startBtn.addEventListener("click", () => {
