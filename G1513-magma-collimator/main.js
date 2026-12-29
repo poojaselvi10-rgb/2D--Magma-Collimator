@@ -218,10 +218,12 @@ function loadLevel(level) {
       { id: 2, y: height * 0.7, gap: 44, charge: 0, glow: 0 },
     ];
     polarityBlocks = [
-      { id: 1, x: width * 0.42, y: height * 0.24, size: 40, polarity: 1 },
-      { id: 2, x: width * 0.42, y: height * 0.76, size: 40, polarity: -1 },
-      { id: 3, x: width * 0.66, y: height * 0.32, size: 40, polarity: -1 },
-      { id: 4, x: width * 0.66, y: height * 0.68, size: 40, polarity: 1 },
+      { id: 1, x: width * 0.36, y: height * 0.22, size: 38, polarity: 1 },
+      { id: 2, x: width * 0.36, y: height * 0.78, size: 38, polarity: -1 },
+      { id: 3, x: width * 0.56, y: height * 0.26, size: 38, polarity: -1 },
+      { id: 4, x: width * 0.56, y: height * 0.74, size: 38, polarity: 1 },
+      { id: 5, x: width * 0.78, y: height * 0.28, size: 38, polarity: 1 },
+      { id: 6, x: width * 0.78, y: height * 0.72, size: 38, polarity: -1 },
     ];
   }
 }
@@ -1255,11 +1257,13 @@ function drawPolarityBlocks() {
 }
 
 function drawStableBridges() {
+  const maxBridgeDist = Math.max(260, Math.min(width, height) * 0.72);
   for (let i = 0; i < polarityBlocks.length; i++) {
     for (let j = i + 1; j < polarityBlocks.length; j++) {
       const a = polarityBlocks[i];
       const b = polarityBlocks[j];
       if (a.polarity === b.polarity) continue; // Only opposite polarities connect
+      if (Math.hypot(b.x - a.x, b.y - a.y) > maxBridgeDist) continue;
 
       const pulse = 0.78 + Math.sin(time * 5 + i + j) * 0.22;
       const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
