@@ -1,9 +1,35 @@
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
+const startBtn = document.getElementById("start-btn");
+const statusEl = document.getElementById("status-value");
 
 let width = 0;
 let height = 0;
 let time = 0;
+let gameStarted = false;
+
+// Input state
+const keys = {
+  up: false,
+  down: false,
+  left: false,
+  right: false,
+};
+
+// Player character
+const player = {
+  x: 160,
+  y: 260,
+  vx: 0,
+  vy: 0,
+  radius: 18,
+  accel: 1100,
+  maxSpeed: 320,
+  drag: 6,
+  angle: 0,
+  energy: 100,
+  colliding: false,
+};
 
 // Cached procedural environment geometry
 let basaltTop = [];
@@ -120,6 +146,184 @@ function resizeCanvas() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   buildEnvironment();
+  if (!gameStarted) {
+    resetPlayer();
+  }
+}
+
+function resetPlayer() {
+  player.x = Math.min(180, width * 0.2);
+  player.y = height * 0.5;
+  player.vx = 0;
+  player.vy = 0;
+  player.angle = 0;
+  player.colliding = false;
+}
+
+function sampleWallY(profile, x) {
+  if (profile.length === 0) return 0;
+  for (let i = 0; i < profile.length - 1; i++) {
+    const a = profile[i];
+    const b = profile[i + 1];
+    if (x >= a.x && x <= b.x) {
+      const t = (x - a.x) / (b.x - a.x || 1);
+      return a.y + (b.y - a.y) * t;
+    }
+  }
+  return profile[profile.length - 1].y;
+}
+
+function updatePlayer(dt) {
+  player.colliding = false;
+
+  let ax = 0;
+  let ay = 0;
+  if (keys.left) ax -= 1;
+  if (keys.right) ax += 1;
+  if (keys.up) ay -= 1;
+  if (keys.down) ay += 1;
+
+  if (ax !== 0 || ay !== 0) {
+    const len = Math.hypot(ax, ay);
+    ax /= len;
+    ay /= len;
+    player.vx += ax * player.accel * dt;
+    player.vy += ay * player.accel * dt;
+  }
+
+  // Apply drag
+  const damp = Math.exp(-player.drag * dt);
+  player.vx *= damp;
+  player.vy *= damp;
+
+  // Clamp max speed
+  const speed = Math.hypot(player.vx, player.vy);
+  if (speed > player.maxSpeed) {
+    const scale = player.maxSpeed / speed;
+    player.vx *= scale;
+    player.vy *= scale;
+  }
+
+  // Integrate position
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
+
+  // Smooth facing angle toward velocity
+  if (speed > 8) {
+    player.angle = Math.atan2(player.vy, player.vx);
+  }
+
+  // Left & right canvas boundary collision
+  if (player.x - player.radius < 0) {
+    player.x = player.radius;
+    player.vx = Math.abs(player.vx) * 0.35;
+    player.colliding = true;
+  } else if (player.x + player.radius > width) {
+    player.x = width - player.radius;
+    player.vx = -Math.abs(player.vx) * 0.35;
+    player.colliding = true;
+  }
+
+  // Top & bottom basalt wall collision
+  const topY = sampleWallY(basaltTop, player.x);
+  const botY = sampleWallY(basaltBottom, player.x);
+  if (player.y - player.radius < topY) {
+    player.y = topY + player.radius;
+    player.vy = Math.abs(player.vy) * 0.35;
+    player.colliding = true;
+  } else if (player.y + player.radius > botY) {
+    player.y = botY - player.radius;
+    player.vy = -Math.abs(player.vy) * 0.35;
+    player.colliding = true;
+  }
+
+  // Rock collision (circle approximation)
+  for (const rock of rocks) {
+    const dx = player.x - rock.x;
+    const dy = player.y - rock.y;
+    const dist = Math.hypot(dx, dy);
+    const rockRadius = 20;
+    const minDist = player.radius + rockRadius;
+    if (dist > 0 && dist < minDist) {
+      const nx = dx / dist;
+      const ny = dy / dist;
+      player.x = rock.x + nx * minDist;
+      player.y = rock.y + ny * minDist;
+
+      const dot = player.vx * nx + player.vy * ny;
+      if (dot < 0) {
+        player.vx -= 1.35 * dot * nx;
+        player.vy -= 1.35 * dot * ny;
+      }
+      player.colliding = true;
+    }
+  }
+}
+
+function drawPlayer() {
+  ctx.save();
+  ctx.translate(player.x, player.y);
+  ctx.rotate(player.angle);
+
+  const speed = Math.hypot(player.vx, player.vy);
+
+  // Thruster flame when moving
+  if (speed > 18) {
+    const flameLen = 12 + Math.min(18, speed * 0.05) + Math.sin(time * 35) * 3;
+    const flameGrad = ctx.createLinearGradient(-player.radius, 0, -player.radius - flameLen, 0);
+    flameGrad.addColorStop(0, "rgba(255, 224, 110, 0.95)");
+    flameGrad.addColorStop(0.5, "rgba(255, 106, 26, 0.85)");
+    flameGrad.addColorStop(1, "rgba(217, 38, 28, 0)");
+
+    ctx.fillStyle = flameGrad;
+    ctx.beginPath();
+    ctx.moveTo(-player.radius + 4, -6);
+    ctx.lineTo(-player.radius - flameLen, 0);
+    ctx.lineTo(-player.radius + 4, 6);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Soft outer glow (flashes brighter on collision)
+  const glowColor = player.colliding
+    ? "rgba(255, 80, 40, 0.55)"
+    : "rgba(255, 165, 50, 0.35)";
+  const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, player.radius * 1.9);
+  aura.addColorStop(0, glowColor);
+  aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(0, 0, player.radius * 1.9, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Main collimator craft hull
+  ctx.beginPath();
+  ctx.moveTo(player.radius + 4, 0);
+  ctx.lineTo(-player.radius * 0.65, -player.radius * 0.78);
+  ctx.lineTo(-player.radius * 0.9, 0);
+  ctx.lineTo(-player.radius * 0.65, player.radius * 0.78);
+  ctx.closePath();
+
+  const hullGrad = ctx.createLinearGradient(-player.radius, 0, player.radius, 0);
+  hullGrad.addColorStop(0, "#2b1615");
+  hullGrad.addColorStop(0.5, "#5c2720");
+  hullGrad.addColorStop(1, "#ffae34");
+  ctx.fillStyle = hullGrad;
+  ctx.fill();
+  ctx.strokeStyle = player.colliding ? "#ff4d2e" : "#ffd27a";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Glowing magma core
+  ctx.beginPath();
+  ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+  ctx.fillStyle = "#fff1b8";
+  ctx.fill();
+  ctx.strokeStyle = "#ff6a1a";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.restore();
 }
 
 function drawBackdrop() {
@@ -300,11 +504,41 @@ function animate(timestamp) {
   drawGlowingVents();
   drawRocks();
   drawEmbers(dt);
+  updatePlayer(dt);
+  drawPlayer();
 
   requestAnimationFrame(animate);
 }
 
+function handleKey(e, isDown) {
+  const code = e.code;
+  if (code === "ArrowUp" || code === "KeyW") {
+    keys.up = isDown;
+    e.preventDefault();
+  } else if (code === "ArrowDown" || code === "KeyS") {
+    keys.down = isDown;
+    e.preventDefault();
+  } else if (code === "ArrowLeft" || code === "KeyA") {
+    keys.left = isDown;
+    e.preventDefault();
+  } else if (code === "ArrowRight" || code === "KeyD") {
+    keys.right = isDown;
+    e.preventDefault();
+  }
+}
+
+window.addEventListener("keydown", (e) => handleKey(e, true));
+window.addEventListener("keyup", (e) => handleKey(e, false));
 window.addEventListener("resize", resizeCanvas);
+
+if (startBtn) {
+  startBtn.addEventListener("click", () => {
+    gameStarted = true;
+    resetPlayer();
+    if (statusEl) statusEl.textContent = "Active";
+    startBtn.textContent = "Restart";
+  });
+}
 
 resizeCanvas();
 requestAnimationFrame(animate);
