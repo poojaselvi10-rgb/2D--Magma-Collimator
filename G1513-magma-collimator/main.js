@@ -20,6 +20,57 @@ let currentLevel = 1;
 let levelCompleteTimer = 0;
 let levelRewardGiven = false;
 
+// Lightweight Web Audio API sound engine
+let audioCtx = null;
+let lavaGain = null;
+
+function initAudio() {
+  if (audioCtx) {
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return;
+  }
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+  audioCtx = new AudioCtx();
+
+  // Ambient low volcanic lava rumble using filtered noise
+  const bufferSize = audioCtx.sampleRate * 2;
+  const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = noiseBuffer;
+  noise.loop = true;
+
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 110;
+
+  lavaGain = audioCtx.createGain();
+  lavaGain.gain.value = 0.04;
+
+  noise.connect(filter);
+  filter.connect(lavaGain);
+  lavaGain.connect(audioCtx.destination);
+  noise.start();
+}
+
+function playTone(freq, duration = 0.14, type = "sine", volume = 0.06) {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+
 // Input state
 const keys = {
   up: false,
@@ -1254,9 +1305,10 @@ function drawPolarityBlocks() {
   for (const block of polarityBlocks) {
     const isPos = block.polarity > 0;
     const half = block.size / 2;
+    const bob = Math.sin(time * 2.4 + block.id * 1.7) * 3;
 
     ctx.save();
-    ctx.translate(block.x, block.y);
+    ctx.translate(block.x, block.y + bob);
 
     // Subtle polarity field ring
     ctx.beginPath();
@@ -1587,7 +1639,9 @@ canvas.addEventListener("mousedown", (e) => {
     const my = e.clientY - rect.top;
     const polarityTarget = findPolarityBlock(mx, my);
     if (polarityTarget) {
+      initAudio();
       polarityTarget.polarity *= -1;
+      playTone(polarityTarget.polarity > 0 ? 520 : 340, 0.12, "triangle", 0.07);
       return;
     }
     const target = findCrustControlPoint(mx, my);
@@ -1619,6 +1673,8 @@ canvas.addEventListener(
 
 if (startBtn) {
   startBtn.addEventListener("click", () => {
+    initAudio();
+    playTone(440, 0.18, "sawtooth", 0.04);
     gameStarted = true;
     elapsedTime = 0;
     score = 0;
