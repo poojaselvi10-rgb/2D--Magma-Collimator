@@ -16,6 +16,8 @@ let time = 0;
 let elapsedTime = 0;
 let gameStarted = false;
 let score = 0;
+let currentLevel = 1;
+let levelCompleteTimer = 0;
 
 // Input state
 const keys = {
@@ -171,48 +173,44 @@ function buildEnvironment() {
     });
   }
 
-  // Basalt-crust structures with interactive control points
-  basaltCrusts = [
-    {
-      id: 1,
-      x: width * 0.36,
-      y: height * 0.38,
-      w: 110,
-      h: 34,
-      heat: 0,
-      integrity: 100,
-    },
-    {
-      id: 2,
-      x: width * 0.58,
-      y: height * 0.56,
-      w: 124,
-      h: 38,
-      heat: 0,
-      integrity: 100,
-    },
-    {
-      id: 3,
-      x: width * 0.78,
-      y: height * 0.36,
-      w: 100,
-      h: 32,
-      heat: 0,
-      integrity: 100,
-    },
-  ];
+  // Level 1 (Tutorial Room): simple basalt structures & one target aperture
+  loadLevel(currentLevel);
+}
 
-  // Target apertures on the right side of the cavern
-  targetApertures = [
-    { id: 1, y: height * 0.34, gap: 44, charge: 0, glow: 0 },
-    { id: 2, y: height * 0.64, gap: 44, charge: 0, glow: 0 },
-  ];
-
-  // Positive (+) and negative (-) polarity blocks
-  polarityBlocks = [
-    { id: 1, x: width * 0.45, y: height * 0.27, size: 42, polarity: 1 },
-    { id: 2, x: width * 0.66, y: height * 0.72, size: 42, polarity: -1 },
-  ];
+function loadLevel(level) {
+  levelCompleteTimer = 0;
+  if (level === 1) {
+    // Start slightly tilted so players learn to align the collimator
+    collimator.tilt = -0.22;
+    collimator.focus = 0.25;
+    basaltCrusts = [
+      { id: 1, x: width * 0.42, y: height * 0.28, w: 96, h: 30, heat: 0, integrity: 100 },
+      { id: 2, x: width * 0.62, y: height * 0.72, w: 96, h: 30, heat: 0, integrity: 100 },
+    ];
+    targetApertures = [
+      { id: 1, y: height * 0.5, gap: 54, charge: 0, glow: 0 },
+    ];
+    polarityBlocks = [
+      { id: 1, x: width * 0.5, y: height * 0.25, size: 40, polarity: 1 },
+      { id: 2, x: width * 0.5, y: height * 0.75, size: 40, polarity: -1 },
+    ];
+  } else {
+    collimator.tilt = 0;
+    collimator.focus = 0.5;
+    basaltCrusts = [
+      { id: 1, x: width * 0.36, y: height * 0.38, w: 110, h: 34, heat: 0, integrity: 100 },
+      { id: 2, x: width * 0.58, y: height * 0.56, w: 124, h: 38, heat: 0, integrity: 100 },
+      { id: 3, x: width * 0.78, y: height * 0.36, w: 100, h: 32, heat: 0, integrity: 100 },
+    ];
+    targetApertures = [
+      { id: 1, y: height * 0.34, gap: 44, charge: 0, glow: 0 },
+      { id: 2, y: height * 0.64, gap: 44, charge: 0, glow: 0 },
+    ];
+    polarityBlocks = [
+      { id: 1, x: width * 0.45, y: height * 0.27, size: 42, polarity: 1 },
+      { id: 2, x: width * 0.66, y: height * 0.72, size: 42, polarity: -1 },
+    ];
+  }
 }
 
 function resizeCanvas() {
@@ -542,8 +540,8 @@ function drawBasaltCrusts() {
       crust.heat > 0.1
         ? `rgba(255, ${Math.round(110 + crust.heat * 110)}, 40, ${0.6 + crust.heat * 0.4})`
         : isHovered
-        ? "#ffae34"
-        : "rgba(217, 70, 32, 0.55)";
+          ? "#ffae34"
+          : "rgba(217, 70, 32, 0.55)";
     ctx.lineWidth = isHovered ? 2.5 : 1.8;
     ctx.stroke();
 
@@ -1269,6 +1267,72 @@ function animate(timestamp) {
   updatePlayer(dt);
   drawCollimatorBeam();
   drawPlayer();
+
+  // Level 1 guided gameplay & completion flow
+  const allCharged =
+    targetApertures.length > 0 && targetApertures.every((ap) => ap.charge >= 100);
+
+  if (gameStarted && allCharged) {
+    levelCompleteTimer += dt;
+    ctx.save();
+    ctx.fillStyle = "rgba(18, 9, 8, 0.82)";
+    ctx.strokeStyle = "#ffae34";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(width * 0.5 - 150, height * 0.5 - 36, 300, 72, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#fff2a8";
+    ctx.font = "700 20px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`Level ${currentLevel} Complete!`, width * 0.5, height * 0.5 - 4);
+    ctx.fillStyle = "#ffae34";
+    ctx.font = "500 13px system-ui, sans-serif";
+    ctx.fillText(
+      currentLevel === 1 ? "Advancing to Level 2..." : "All targets aligned!",
+      width * 0.5,
+      height * 0.5 + 18
+    );
+    ctx.restore();
+
+    if (currentLevel === 1 && levelCompleteTimer >= 1.8) {
+      currentLevel = 2;
+      loadLevel(currentLevel);
+      if (statusEl) statusEl.textContent = "Level 2";
+    }
+  } else if (currentLevel === 1) {
+    const ap = targetApertures[0];
+    const aligned = Math.abs(collimator.tilt) < 0.08;
+    const focused = collimator.focus >= 0.45;
+
+    // Soft dashed alignment guide line toward the target aperture when misaligned
+    if (ap && !aligned) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 220, 120, 0.25)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 8]);
+      ctx.beginPath();
+      ctx.moveTo(82, height * 0.5);
+      ctx.lineTo(width - 44, ap.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    let hint = "Step 1: Tilt collimator with Z / X to align rays with the target";
+    if (aligned && !focused) {
+      hint = "Step 2: Narrow beam focus with Q / E or Mouse Wheel";
+    } else if (aligned && focused) {
+      hint = "Step 3: Hold alignment until the target aperture reaches 100%";
+    }
+
+    ctx.save();
+    ctx.fillStyle = "rgba(255, 224, 150, 0.88)";
+    ctx.font = "600 13px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(hint, width * 0.5, 26);
+    ctx.restore();
+  }
 
   requestAnimationFrame(animate);
 }
