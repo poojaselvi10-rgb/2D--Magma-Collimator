@@ -1150,8 +1150,10 @@ function drawParallelRays(dt) {
     const ap = targetApertures[ai];
     if (apHits[ai] > 0) {
       ap.charge = Math.min(100, ap.charge + apHits[ai] * 14 * dt);
-    } else {
-      ap.charge = Math.max(0, ap.charge - 10 * dt);
+      if (ap.charge >= 100) ap.locked = true;
+    } else if (!ap.locked) {
+      const decay = currentLevel === 2 ? 12 : 8;
+      ap.charge = Math.max(0, ap.charge - decay * dt);
     }
 
     const charged = ap.charge >= 100;
@@ -1412,6 +1414,18 @@ function animate(timestamp) {
       hint = "Step 3: Hold alignment until the target aperture reaches 100%";
     }
 
+    ctx.save();
+    ctx.fillStyle = "rgba(255, 224, 150, 0.88)";
+    ctx.font = "600 13px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(hint, width * 0.5, 26);
+    ctx.restore();
+  } else if (currentLevel === 2) {
+    const completed = targetApertures.filter((ap) => ap.charge >= 100).length;
+    const hint =
+      completed === 0
+        ? "Level 2: Tilt collimator (Z/X) to align & lock the Upper and Lower target apertures"
+        : `Level 2: ${completed} / ${targetApertures.length} targets locked — realign for the remaining aperture!`;
     ctx.save();
     ctx.fillStyle = "rgba(255, 224, 150, 0.88)";
     ctx.font = "600 13px system-ui, sans-serif";
